@@ -2,8 +2,7 @@
 
 from collections import Counter
 
-from .common import MergeStep, Pair, Sequence, TrainingResult, Word, check_record, initialize
-
+from .common import MergeStep, Pair, Sequence, TrainingResult, Word, check_record, initialize, adjacent_pairs
 
 def count_pairs(words: list[Word]) -> Counter[Pair]:
     """TODO A1：返回所有 pre-token 的加权相邻 pair 频次。
@@ -12,7 +11,13 @@ def count_pairs(words: list[Word]) -> Counter[Pair]:
     例如 Word((b'a', b'a', b'a'), 3) 对 (b'a', b'a') 贡献 6。
     不计跨 Word 的 pair；不能修改输入。空输入返回空 Counter。
     """
-    raise NotImplementedError("TODO A1: count_pairs")
+    pair_counts = Counter()
+    for word in words:
+        # adjacent_pairs 返回的是一个 Counter，表示单个 word 内部的相邻 pair 计数
+        for pair, count in adjacent_pairs(word.tokens).items():
+            # 乘上该词在语料中出现的频率
+            pair_counts[pair] += count * word.frequency
+    return pair_counts
 
 
 def select_pair(pair_counts: Counter[Pair]) -> Pair | None:
@@ -21,7 +26,15 @@ def select_pair(pair_counts: Counter[Pair]) -> Pair | None:
     平局按 pair 的 bytes 元组字典序取较大者，而不是按拼接后的 bytes。
     比较规则与插入顺序无关，不能修改输入。
     """
-    raise NotImplementedError("TODO A2: select_pair")
+    if not pair_counts:
+        return None
+    max_count = max(pair_counts.values())
+    if max_count <= 0:
+        return None
+    # 提取所有达到最大频次的 pair
+    candidates = [pair for pair, count in pair_counts.items() if count == max_count]
+    # max() 对元组 (bytes, bytes) 比较时，天然就是按字典序比较
+    return max(candidates)
 
 
 def merge_sequence(sequence: Sequence, pair: Pair) -> Sequence:
@@ -30,7 +43,20 @@ def merge_sequence(sequence: Sequence, pair: Pair) -> Sequence:
     (a,a,a) 合并 (a,a) 得 (aa,a)，不是 (a,aa)，也不是 (aaa,)。
     未命中、空序列和单 token 序列保持不变。不能跨 pre-token 合并。
     """
-    raise NotImplementedError("TODO A3: merge_sequence")
+    if not sequence or len(sequence) < 2:
+        return sequence
+    
+    new_seq = []
+    i = 0
+    while i < len(sequence):
+        # 如果当前位置和下一个位置刚好匹配我们要合并的 pair
+        if i < len(sequence) - 1 and sequence[i] == pair[0] and sequence[i + 1] == pair[1]:
+            new_seq.append(pair[0] + pair[1]) # 合并成新的 bytes
+            i += 2 # 跳过这两个 token
+        else:
+            new_seq.append(sequence[i])
+            i += 1
+    return tuple(new_seq)
 
 
 def record_merge(result: TrainingResult, pair: Pair) -> None:
@@ -40,7 +66,12 @@ def record_merge(result: TrainingResult, pair: Pair) -> None:
     连续 ID、复用已有词条和同步反向索引。merges 仍须记录本次 pair。
     不要改变已有 ID、trace 或普通字节的映射。
     """
-    raise NotImplementedError("TODO A4: record_merge")
+    # 1. 记录本次合并的 pair
+    result.merges.append(pair)
+    
+    # 2. 登记合并后的 bytes
+    merged_token = pair[0] + pair[1]
+    result.register_token(merged_token)
 
 
 def train(
