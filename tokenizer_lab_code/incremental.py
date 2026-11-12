@@ -15,7 +15,14 @@ def build_index(words: list[Word]) -> PairIndex:
     word_id 是 words 的下标。同一 word 中出现多次，只登记一次 ID。
     可调用 adjacent_pairs；不得修改 words。
     """
-    raise NotImplementedError("TODO B1: build_index")
+    index = {}
+    for word_id, word in enumerate(words):
+        # 获取该 word 里的所有相邻对（去重后遍历即可）
+        for pair in adjacent_pairs(word.tokens):
+            if pair not in index:
+                index[pair] = set()
+            index[pair].add(word_id)
+    return index
 
 
 def update_counts(
@@ -29,7 +36,16 @@ def update_counts(
     before/after 是该 word 未乘 frequency 的局部计数。
     其他 word 的贡献必须保留；删除归零项；不能留下负数或修改 before/after。
     """
-    raise NotImplementedError("TODO B2: update_counts")
+    # 获取涉及的所有的 pair（before 和 after 的并集）
+    all_pairs = set(before) | set(after)
+    for pair in all_pairs:
+        # 计算该 word 内局部次数的变化量
+        diff = after[pair] - before[pair]
+        if diff != 0:
+            pair_counts[pair] += diff * frequency
+            # 如果全局计数归零或变负，则删除
+            if pair_counts[pair] <= 0:
+                del pair_counts[pair]
 
 
 def update_index(index: PairIndex, word_id: int, before: Counter[Pair], after: Counter[Pair]) -> None:
@@ -38,7 +54,20 @@ def update_index(index: PairIndex, word_id: int, before: Counter[Pair], after: C
     索引记录存在性，不是次数。仍然存在的 pair 保留 ID，消失的删除，新增的加入。
     保留其他 word 的 ID；删除空集合。不能修改 before/after。
     """
-    raise NotImplementedError("TODO B3: update_index")
+    # 1. 处理消失的 pair
+    for pair in before:
+        if pair not in after:
+            if pair in index:
+                index[pair].discard(word_id)
+                if not index[pair]:  # 如果集合空了
+                    del index[pair]
+                    
+    # 2. 处理新增的 pair
+    for pair in after:
+        if pair not in before:
+            if pair not in index:
+                index[pair] = set()
+            index[pair].add(word_id)
 
 
 def assert_consistent(words: list[Word], counts: Counter[Pair], index: PairIndex) -> None:
