@@ -73,7 +73,11 @@ class TransformerBlock(nn.Module):
         y = x + Attention(RMSNorm₁(x))
         z = y + FFN(RMSNorm₂(y))
         """
-        raise NotImplementedError("TODO T10: TransformerBlock.forward")
+        attn_out = self.attn(self.ln1(x), token_positions=token_positions)
+        y = x + attn_out
+        ffn_out = self.ffn(self.ln2(y))
+        z = y + ffn_out
+        return z
 
 
 class TransformerLM(nn.Module):
@@ -109,7 +113,18 @@ class TransformerLM(nn.Module):
         """
         if token_ids.shape[-1] > self.context_length or token_ids.shape[-1] == 0:
             raise ValueError("输入长度必须在 [1, context_length] 内")
-        raise NotImplementedError("TODO T11: TransformerLM.forward")
+        h = self.token_embeddings(token_ids)
+        seq_len = token_ids.shape[-1]
+        token_positions = torch.arange(seq_len, device=token_ids.device)
+        # 穿过所有的 Transformer Block
+        for layer in self.layers:
+            h = layer(h, token_positions=token_positions)
+        # 归一化
+        h = self.ln_final(h)
+        # LM Head 映射回词表维度
+        logits = self.lm_head(h)
+        
+        return logits
 
     def config_dict(self):
         return asdict(self.config)
