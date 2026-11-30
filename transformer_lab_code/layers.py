@@ -3,6 +3,7 @@
 import math
 
 import torch
+from einops import einsum
 from torch import nn
 
 
@@ -20,7 +21,7 @@ class Linear(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """T1：Y = X Wᵀ。x [..., Din]，weight [Dout, Din] → [..., Dout]，没有 bias。"""
-        return x @ self.weight.T
+        return einsum(x, self.weight, "... d_in, d_out d_in -> ... d_out")
 
 
 class Embedding(nn.Module):

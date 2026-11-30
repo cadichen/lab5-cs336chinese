@@ -3,6 +3,7 @@
 from dataclasses import asdict, dataclass
 
 import torch
+from einops import einsum
 from torch import nn
 
 from .attention import MultiHeadSelfAttention
@@ -121,8 +122,8 @@ class TransformerLM(nn.Module):
             h = layer(h, token_positions=token_positions)
         # 归一化
         h = self.ln_final(h)
-        # LM Head 映射回词表维度
-        logits = self.lm_head(h)
+        # LM Head：hidden state [..., seq, d_model] 投影到词表维度。
+        logits = einsum(h, self.lm_head.weight, "... seq d_model, vocab d_model -> ... seq vocab")
         
         return logits
 

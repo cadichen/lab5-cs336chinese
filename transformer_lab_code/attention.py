@@ -1,6 +1,7 @@
 """M2 注意力。多头重排、RoPE 缓存和广播均已提供。"""
 
 import torch
+from einops import einsum
 from torch import nn
 
 from .layers import Linear, softmax  # noqa: F401 -- T7 使用 softmax
@@ -19,11 +20,13 @@ def scaled_dot_product_attention(q, k, v, mask=None):
     复用本阶段的 softmax；不要调用融合 attention。Q 和 K 长度不一定相等。
     """
     d_k = q.shape[-1]
-    scores = (q @ k.transpose(-2, -1)) / (d_k ** 0.5)
+    # q: [..., Q, Dk]，k: [..., K, Dk]；沿 Dk 求内积得到 [..., Q, K]。
+    scores = einsum(q, k, "... queries d_k, ... keys d_k -> ... queries keys") / (d_k ** 0.5)
     if mask is not None:
         scores = apply_mask(scores, mask)
     attn_weights = softmax(scores, dim=-1)
-    return attn_weights @ v
+    # 注意力权重 [..., Q, K] 对 value [..., K, Dv] 在 K 维加权求和。
+    return einsum(attn_weights, v, "... queries keys, ... keys d_v -> ... queries d_v")
 
 
 class RotaryPositionalEmbedding(nn.Module):
