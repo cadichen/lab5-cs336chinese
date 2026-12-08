@@ -105,7 +105,7 @@ class TransformerLM(nn.Module):
                              norm_style=norm_style, ffn_type=ffn_type)
             for _ in range(num_layers)
         ])
-        # post-norm 的每段残差已归一化；不再额外加入末端 RMSNorm，保持可训练参数量相同。
+        # post-norm 的每段残差已归一化；采用标准 post-norm 形式，不额外加入末端 RMSNorm。
         self.ln_final = (
             RMSNorm(c.d_model, device=device, dtype=dtype)
             if c.use_norm and c.norm_style == "prenorm"
