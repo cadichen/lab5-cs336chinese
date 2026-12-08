@@ -21,6 +21,7 @@ class ModelConfig:
     rope_theta: float = 10000.0
     use_rope: bool = True
     use_norm: bool = True
+    norm_style: str = "prenorm"
     ffn_type: str = "swiglu"
     tie_embeddings: bool = False
 
@@ -34,6 +35,8 @@ class ModelConfig:
             raise ValueError("使用 RoPE 时每个 head 的维度必须为偶数")
         if self.ffn_type not in ("swiglu", "silu"):
             raise ValueError("ffn_type 只能为 swiglu 或 silu")
+        if self.norm_style not in ("prenorm", "postnorm"):
+            raise ValueError("norm_style 只能为 prenorm 或 postnorm")
 
 
 class SiLUFeedForward(nn.Module):
@@ -51,7 +54,8 @@ class SiLUFeedForward(nn.Module):
 class TransformerBlock(nn.Module):
     def __init__(self, d_model: int, num_heads: int, d_ff: int, *, context_length: int = 256,
                  rope_theta: float = 10000.0, device=None, dtype=None,
-                 use_rope: bool = True, use_norm: bool = True, ffn_type: str = "swiglu"):
+                 use_rope: bool = True, use_norm: bool = True, norm_style: str = "prenorm",
+                 ffn_type: str = "swiglu"):
         """PDF transformer_block：直接接收 d_model、num_heads、d_ff。
 
         关键字参数配置位置缓存、设备及 M5 选做；无需先构造 ModelConfig。
@@ -59,6 +63,9 @@ class TransformerBlock(nn.Module):
         super().__init__()
         if ffn_type not in ("swiglu", "silu") or type(d_ff) is not int or d_ff <= 0:
             raise ValueError("ffn_type 应为 swiglu/silu，d_ff 应为正整数")
+        if norm_style not in ("prenorm", "postnorm"):
+            raise ValueError("norm_style 只能为 prenorm 或 postnorm")
+        self.norm_style = norm_style
         self.attn = MultiHeadSelfAttention(
             d_model, num_heads, max_seq_len=context_length, theta=rope_theta,
             use_rope=use_rope, device=device, dtype=dtype,
@@ -69,38 +76,41 @@ class TransformerBlock(nn.Module):
         self.ffn = ffn_cls(d_model, d_ff, device, dtype)
 
     def forward(self, x, token_positions=None):
-        """T10：两段 pre-norm 残差。输入和输出均为 [...,T,D]。
+        """两段残差，按 ``norm_style`` 执行 pre-norm 或 post-norm。"""
+        if self.norm_style == "prenorm":
+            y = x + self.attn(self.ln1(x), token_positions=token_positions)
+            return y + self.ffn(self.ln2(y))
 
-        y = x + Attention(RMSNorm₁(x))
-        z = y + FFN(RMSNorm₂(y))
-        """
-        attn_out = self.attn(self.ln1(x), token_positions=token_positions)
-        y = x + attn_out
-        ffn_out = self.ffn(self.ln2(y))
-        z = y + ffn_out
-        return z
+        y = self.ln1(x + self.attn(x, token_positions=token_positions))
+        return self.ln2(y + self.ffn(y))
 
 
 class TransformerLM(nn.Module):
     def __init__(self, vocab_size: int, context_length: int, d_model: int, num_layers: int,
                  num_heads: int, d_ff: int, *, rope_theta: float = 10000.0,
                  device=None, dtype=None, use_rope: bool = True, use_norm: bool = True,
-                 ffn_type: str = "swiglu", tie_embeddings: bool = False):
+                 norm_style: str = "prenorm", ffn_type: str = "swiglu", tie_embeddings: bool = False):
         """PDF transformer_lm：显式接收词表、上下文、层数及 block 参数。"""
         super().__init__()
         self.config = ModelConfig(vocab_size=vocab_size, context_length=context_length, d_model=d_model,
                                   num_layers=num_layers, num_heads=num_heads, d_ff=d_ff, rope_theta=rope_theta,
-                                  use_rope=use_rope, use_norm=use_norm, ffn_type=ffn_type,
+                                  use_rope=use_rope, use_norm=use_norm, norm_style=norm_style, ffn_type=ffn_type,
                                   tie_embeddings=tie_embeddings)
         c = self.config
         self.context_length = context_length
         self.token_embeddings = Embedding(c.vocab_size, c.d_model, device, dtype)
         self.layers = nn.ModuleList([
             TransformerBlock(d_model, num_heads, d_ff, context_length=context_length, rope_theta=rope_theta,
-                             device=device, dtype=dtype, use_rope=use_rope, use_norm=use_norm, ffn_type=ffn_type)
+                             device=device, dtype=dtype, use_rope=use_rope, use_norm=use_norm,
+                             norm_style=norm_style, ffn_type=ffn_type)
             for _ in range(num_layers)
         ])
-        self.ln_final = RMSNorm(c.d_model, device=device, dtype=dtype) if c.use_norm else nn.Identity()
+        # post-norm 的每段残差已归一化；不再额外加入末端 RMSNorm，保持可训练参数量相同。
+        self.ln_final = (
+            RMSNorm(c.d_model, device=device, dtype=dtype)
+            if c.use_norm and c.norm_style == "prenorm"
+            else nn.Identity()
+        )
         self.lm_head = Linear(c.d_model, c.vocab_size, device, dtype)
         if c.tie_embeddings:
             # 共享参数的初始尺度会影响优化；M5 对照中必须记录此初始化差异。
