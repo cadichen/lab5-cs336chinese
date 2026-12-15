@@ -138,6 +138,72 @@ No-RoPE candidate 的开头为：
 
 学习率 `0.005` 的模型在相同 prompt、采样参数和 seed 下生成了以“big motorcycle”为中心的故事。文本可建立角色与事件，但仍有 “It was a very careful boat”“The motorcycle liked to walk” 等常识不一致，以及重复使用 “the girl” 的问题。因此，`0.005` 的验证指标最好并不意味着单一 128-token 样例在所有语义细节上都最好；生成质量仅作定性补充，主要结论仍基于固定验证集 loss/perplexity。
 
+本地还保存了以下生成样本。它们都以 `Once upon a time` 为 prompt，使用 `temperature=1.0`、`top_p=0.9`、`seed=42`，最多生成 128 个新 token，checkpoint 均为第 5,000 步；达到长度限制时句子可能被截断。
+
+| 实验 | 生成内容与观察 | 完整样本 |
+|---|---|---|
+| RoPE baseline | 一只猫看到秋千，能引出事件和对话，但 `cat` 重复较多。 | `var/m5_baseline_sample.json` |
+| No-RoPE | 安静小镇的游乐场与动物聚会，出现 “games and games” 等重复。 | `var/m5_candidate_sample.json` |
+| `max_lr=0.002` | 小狗 Max 和女孩 Lily 去公园，故事具有角色和场景，但随后出现另一只同名的狗。 | `var/m5_lr2_sample.json` |
+| `max_lr=0.005` | 一辆帮助人们的摩托车被称为 “a very careful boat”，存在实体和常识不一致。 | `var/m5_lr5_sample.json` |
+| No-RMSNorm | 农场里的 Lucy 向朋友求助，但出现把“小房子”交给男孩等关系不清的描述。 | `var/m5_no_norm_sample.json` |
+| SiLU | 花园里的石头和小鸭玩耍，具有开头、事件与结尾，仍有重复和关系突兀。 | `var/m5_silu_sample.json` |
+
+这些例子展示模型能够形成简单故事，也展示了重复、指代和逻辑上的局限。由于每组只有一个 prompt 和一次采样，不能用单个样本判断哪个模型整体更好；质量结论仍以固定验证集上的 loss 与 perplexity 为主。
+
+### 完整生成文本
+
+以下文本原样摘自本地样本；个别故事在达到 128 个新 token 上限时截断。
+
+**RoPE baseline**
+
+> Once upon a time, there was a big, ugly cat. The cat liked to chase so much. One day, the cat saw a swing. The swing was not broken. The cat wanted to play with the dog.
+>
+> The cat tried to pick up the swing, but it was too heavy. The cat started to move. The cat was sad. The cat saw the ugly cat. The cat said, "Why are you sad, big cat?"
+>
+> The cat did not know what to do. The cat was not a good friend. The cat said, "I am mean and mean cat. Please give me your ball." The cat was surprised
+
+**No-RoPE**
+
+> Once upon a time, there was a big playground in a quiet town. In this valley, there was a fun idea! On the other houses, there were many other games and games. They wanted to celebrate and see each other very fast. 
+>
+> In the lively valley, there were many friends. They all loved playing and having fun. The other animals on the great time, while they were playing, while the sun started to set, the birds were singing and playing hide. They were so happy.
+>
+> When the valley were finished, the wise old owl and all the animals shared their time together. They all smiled and knew that sharing the lake was
+
+**学习率 0.002**
+
+> Once upon a time, there was a big, friendly dog named Max. Max liked to play with his best friend, a little girl named Lily. Lily and Max loved to play together.
+>
+> One day, Lily went to the park with her family. She saw a big tree and wanted to climb it. Max ran very fast, but Lily was scared. She thought she would be as big as her friend. But when she looked at the top, she saw that it was not a top. It was a fun cat. The cat could talk!
+>
+> The next day, Lily and Max met another dog named Max. Max said, "Hello, little
+
+**学习率 0.005**
+
+> Once upon a time, there was a big motorcycle. The motorcycle was very dependable. It liked to help people and keep the town safe. Everyone in the town loved to sit in the sun.
+>
+> One day, the motorcycle wanted to go on a ride. It was a very careful boat. The motorcycle liked to walk and make people ride on the motorcycle. It went fast and felt safe and happy.
+>
+> One day, the motorcycle saw a small girl. The girl was trying to get the seat for a ride. The girl wanted to help the girl. So, she asked the girl, "Can you ride the seat?" The girl said, "Yes
+
+**No-RMSNorm**
+
+> Once upon a time, there was a big farm. On the farm, there were many animals. One day, a small girl named Lucy wanted to play with her toys. But she was too small to find her friend, the small boy, the ball.
+>
+> Lucy asked her friend, "Can you help me, please?" The small boy said, "Yes, I can help you, Lucy." Lucy came to the small girl and the ball. She gave the small house to the small boy. The big sister was happy to see Lucy and the small boy. They played with the big red ball together.
+>
+> After a while, the small boy was
+
+**SiLU**
+
+> Once upon a time, there was a big stone. The stone lived in a garden with many other flowers. The flowers liked the stone. One day, the stone met a new friend. The new friend was a little duck.
+>
+> The little duck and the other animals played near the stone. They had fun. But, something unexpected happened. The stone started to move! The stone was very surprised. The stone told the new animal to come out and play.
+>
+> The animals were surprised. They thought the stone was funny too. They were having fun. But the new friend was not happy. In the end, they all played together in the garden.
+
+
 ## 实验八：数值精度与 RMSNorm
 
 以下两组为基于同一 FP32 baseline 的补充对照。它们与主 RoPE 对照分别保存曲线和产物，不混入本清单的 baseline/candidate runs；每组仍固定数据/tokenizer、seed 42、训练 token 数、学习率日程、batch、梯度累积与验证窗口。
