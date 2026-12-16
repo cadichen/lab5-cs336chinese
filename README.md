@@ -36,6 +36,16 @@ M4/M5 的上述命令只验证代码；正式提交还需加 `--submission` 检�
 
 ## 文件导航
 
+### 本次作业新增或修改的代码
+
+- `tokenizer_lab_code/naive.py`、`incremental.py`、`tokenizer.py`：实现 BPE 训练、增量统计及编码/解码。
+- `transformer_lab_code/layers.py`、`attention.py`、`model.py`：实现 Transformer 基础层、注意力、RoPE、模型前向，以及用于 M5 的结构选项。
+- `training_lab_code/losses.py`、`optimizer.py`、`data.py`、`student.py`：实现交叉熵、AdamW、学习率日程、梯度裁剪、数据取样、训练与验证。
+- `generation_lab_code/sampling.py`：实现生成采样相关步骤。
+- `templates/m1_report.md` 至 `templates/m5_report.md`：记录各阶段实验与分析；M5 扩展实验的配置位于 `configs/`。
+
+其他已提供的训练调度、预分词和 checkpoint 设施由课程框架负责，接口对应关系见 [PDF 接口与 TODO 对照表](docs/pdf_interfaces.md)。
+
 - `tokenizer_lab_code/`：M1 的实现，后续继续使用。
 - `transformer_lab_code/`：M2 模型，也是 M4/M5 真正训练的模型。
 - `training_lab_code/`：M3 算法、M4 训练核心与已提供的数据/恢复设施。
